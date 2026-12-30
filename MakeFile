@@ -1,0 +1,43 @@
+CXX = g++
+CXXFLAGS = -std=c++17 -Wall -Wextra -g
+
+# Main shell executable
+TARGET = myshell
+
+# Core shell source files (exclude cmds/ because each file there has its own main())
+SHELL_SRCS = main.cpp \
+             $(wildcard builtins/*.cpp) \
+             $(wildcard parser/*.cpp) \
+             $(wildcard pipeline/*.cpp)
+
+SHELL_OBJS = $(SHELL_SRCS:.cpp=.o)
+
+# Standalone command binaries inside cmds/ (ls.cpp, pwd.cpp, echo.cpp, search.cpp, pinfo.cpp)
+BIN_DIR = bin
+CMD_SRCS = $(wildcard cmds/*.cpp)
+CMD_BINS = $(patsubst cmds/%.cpp,$(BIN_DIR)/my_%,$(CMD_SRCS))
+
+# Default target: builds both ./myshell and all ./bin/my_* executables
+all: $(TARGET) $(CMD_BINS)
+
+# Link the main shell
+$(TARGET): $(SHELL_OBJS)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+# Compile core .cpp files to .o files
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# Compile each cmds/<name>.cpp into bin/my_<name>
+$(BIN_DIR)/my_%: cmds/%.cpp | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+$(BIN_DIR):
+	mkdir -p $(BIN_DIR)
+
+# Remove all compiled binaries and object files
+clean:
+	rm -f $(TARGET) $(SHELL_OBJS)
+	rm -rf $(BIN_DIR)
+
+.PHONY: all clean

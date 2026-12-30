@@ -3,18 +3,6 @@
 #include <string.h>
 #include "builtins.h"
 
-void pwd()
-{
-    char cwd[4000];
-    if (getcwd(cwd, sizeof(cwd)) == nullptr)
-    {
-        perror("cwd");
-        return;
-    }
-
-    printf("%s\n", cwd);
-}
-
 void change_dir(const char *path, const char *home, char *prev)
 {
     char curr[2000];
@@ -69,24 +57,5 @@ void change_dir(const char *path, const char *home, char *prev)
 
     strcpy(prev, curr);
     return;
-}
-
-void echo(char *input)
-{
-    input = input + 4;
-
-    char *pointer = input;
-
-    while (*pointer == ' ' || *pointer == '\t')
-    {
-        pointer++;
-    }
-
-    if (strlen(pointer) > 0 && *(pointer + strlen(pointer) - 1) == '\n')
-    {
-        *(pointer + strlen(pointer) - 1) = '\0';
-    }
-
-    printf("%s\n", pointer);
 }
 
