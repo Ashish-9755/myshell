@@ -4,10 +4,14 @@
 #include <string>
 #include<climits>
 #include<termios.h>
+#include<sys/stat.h>
+#include<fcntl.h>
 #include<pwd.h>
 #include "builtins/builtins.h"
 #include "parser/parser.h"
 #include "pipeline/pipeline.h"
+
+#define MAX_HISTORY 100
 
 struct termios old_t;
 
@@ -165,6 +169,87 @@ void print_prompt (char* home)
     
 }
 
+static int load_history(const char *history_path,char* history[])
+{
+    int fd = open(history_path,O_RDONLY|O_CREAT|O_APPEND,0644);
+    if(fd==-1)
+    {
+        perror("open");
+        return -1;
+    }
+
+    FILE* fp = fdopen(fd,"r");
+    if(fp==nullptr)
+    {
+        perror("open");
+        return -1;
+    }
+
+    int total = 0;
+    ssize_t len = 0;
+    char* line=nullptr;
+    size_t cap=0;
+
+    while((len=getline(&line,&cap,fp))!=-1)
+    {
+        while(len>0 && (line[len-1]=='\n' || line[len-1]=='\r'))
+        {
+            line[len-1] = '\0';
+            len--;
+        }
+
+        if(len==0) continue;
+
+        int slot = total%MAX_HISTORY;
+
+        if(history[slot]!=nullptr)
+        free(history[slot]);
+
+        history[slot] = strdup(line);
+        total++;
+    }
+
+    free(line);
+    fclose(fp);
+    return total;
+}
+
+int add_history(char* history_path,char* history[],char* line,int& total)
+{
+    if (line == nullptr) return total;
+
+    int fd = open(history_path,O_WRONLY|O_CREAT|O_APPEND,0644);
+    if(fd==-1)
+    {
+        perror("open");
+        return -1;//failure
+    }
+
+    ssize_t len = strlen(line);
+
+    while(len>0 && (line[len-1]=='\n' || line[len-1]=='\r'))
+    {
+        line[len-1] = '\0';
+        len--;
+    }
+
+    if(len==0) return total;
+
+    write(fd,line,strlen(line));
+    write(fd,"\n",1);
+    close(fd);
+
+    int slot = total%MAX_HISTORY;
+
+    if(history[slot]!=nullptr)
+    free(history[slot]);
+
+    history[slot] = strdup(line);
+    total++;
+    return 0;
+
+}
+
 
 int main()
 {
@@ -172,9 +257,15 @@ int main()
     if(home==nullptr)
     {
         perror("home");
-        return 1;
+        return -1;
     }
     char prev[PATH_MAX] = "";
+
+    char* history[MAX_HISTORY]={nullptr};
+
+    //load history
+    char* history_path = (char*)"history.txt";
+    int total = load_history(history_path,history);
 
     while (true)
     { // get the prompt
@@ -192,6 +283,10 @@ int main()
         int cmd_count = parse_commands(tokens,token_count,cmds);
         if(cmd_count<=0) continue;
 
+        if(cmd_count == 1 && (strcmp(cmds[0].argv[0], "e") == 0 || strcmp(cmds[0].argv[0], "exit") == 0 || strcmp(cmds[0].argv[0], "q") == 0)) break;
+
+        add_history(history_path,history,line,total);
+
         //if command is cd
         if (cmd_count == 1 && strcmp(cmds[0].argv[0], "cd") == 0)
         {   
@@ -205,8 +300,6 @@ int main()
             }
             continue; // Skip execute_pipeline!
         }
-
-        if(cmd_count == 1 && (strcmp(cmds[0].argv[0], "e") == 0 || strcmp(cmds[0].argv[0], "exit") == 0 || strcmp(cmds[0].argv[0], "q") == 0)) break;
 
         if(cmd_count>0) execute_pipeline(cmds,home,cmd_count);
 	

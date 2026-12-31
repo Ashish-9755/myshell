@@ -18,7 +18,7 @@ void execute_pipeline(command cmds[],char* home,int cmd_count)
     {
         bool has_next = (i<cmd_count-1); // check if there is any further command
 
-        if(has_next && pipe(pipefd)<0) //create pipe with current read and write fd
+        if(has_next && pipe(pipefd)<0) //create pipe (pipe automatically assigns lowest available fd 3 and 4 to readfd and write fd resp)
         {
             perror("pipe");
             if(prev_fd!=-1) close(prev_fd); // if fails to create fd return and close the read file if there is some
@@ -48,7 +48,16 @@ void execute_pipeline(command cmds[],char* home,int cmd_count)
                 close(pipefd[1]);
             }
 
-            if(execvp(cmds[i].argv[0],cmds[i].argv)==-1)
+            char custom_bin[PATH_MAX];
+
+            snprintf(custom_bin, sizeof(custom_bin), "%s/bin/my_%s", home, cmds[i].argv[0]);
+
+            if (access(custom_bin, X_OK) == 0)
+            {
+                execv(custom_bin, cmds[i].argv);
+            }
+
+            if(execvp(cmds[i].argv[0],cmds[i].argv)==-1) //commands which are not in my implementation like grep etc
             {
                 fprintf(stderr, "%s: command not found\n", cmds[i].argv[0]);
                 return;
